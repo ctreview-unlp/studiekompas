@@ -45,8 +45,7 @@ def fetch_courses(database_url: str) -> list[dict]:
                 "ORDER BY category, level, name;",
                 (FRESHNESS_HOURS,),
             )
-            cols = ["id", "name", "category", "level", "prerequisites", "description", "price",
-                    "upcoming_schedule", "certification", "url"]
+            cols = [d.name for d in cur.description]
             courses = [dict(zip(cols, row)) for row in cur.fetchall()]
 
             # Prices per variant come from the scheduled offers: one course page
