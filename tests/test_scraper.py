@@ -2,7 +2,9 @@ import datetime
 
 from bs4 import BeautifulSoup
 
-from app.scripts.scrape_unlp_courses import extract_price, parse_listed_dates, select_upcoming
+from app.scripts.scrape_unlp_courses import (
+    extract_price, find_field_after_label, parse_bundles, parse_listed_dates, select_upcoming,
+)
 
 
 def soup(html):
@@ -62,3 +64,36 @@ def test_offline_pages_are_recognised():
     # A renamed course page that redirects to its new address is still a course.
     assert not is_gone(page(200, "https://unlp.nl/opleidingen/nlp-coach/", redirected=True))
     assert not is_gone(page(200, "https://unlp.nl/opleidingen/nlp-coach/"))
+
+
+def label_pair(label, value):
+    # How Elementor renders a label/value pair: two sibling heading widgets.
+    return (f'<div class="elementor-element"><div class="elementor-widget-container"><h5>{label}</h5></div></div>'
+            f'<div class="elementor-element"><div class="elementor-widget-container"><h5>{value}</h5></div></div>')
+
+
+def test_label_found_with_or_without_colon():
+    page = soup("<div>" + label_pair("Vooropleiding:", "Familieopstellingen Verdieping")
+                + label_pair("Opleidingsduur", "14 dagen") + "</div>")
+    assert find_field_after_label(page, "Vooropleiding") == "Familieopstellingen Verdieping"
+    assert find_field_after_label(page, "Opleidingsduur") == "14 dagen"
+    assert find_field_after_label(page, "Certificering") is None
+
+
+def test_bundle_packages_with_prices():
+    page = soup(
+        "<p>1.</p><p>Opleidingstraject Familieopstellingen (Basisopleiding + Verdiepingsopleiding)</p>"
+        "<p>Voor wie verdieping zoekt.</p>"
+        "<h3>1. Opleidingstraject Familieopstellingen</h3><p>Familieopstellingen basis</p><p>+</p>"
+        "<p>Familieopstellingen verdieping</p><p>2 x 8 dagen</p><p>Basisopleiding Familieopstellingen</p>"
+        "<p>Originele prijs: €3.800</p><p>Bundelprijs: €3.250</p>"
+        "<h3>2. Opleidingstraject tot NLP Master Practitioner</h3><p>NLP Practitioner online</p><p>+</p>"
+        "<p>NLP Master Pracitioner online</p><p>2x 16 avonden</p><p>Originele prijs: €3.590</p>"
+        "<p>Bundelprijs €3.000</p>"
+    )
+    assert parse_bundles(page) == [
+        "Opleidingstraject Familieopstellingen: Familieopstellingen basis + Familieopstellingen "
+        "verdieping (2 x 8 dagen), bundelprijs €3.250 in plaats van €3.800",
+        "Opleidingstraject tot NLP Master Practitioner: NLP Practitioner online + NLP Master "
+        "Practitioner online (2x 16 avonden), bundelprijs €3.000 in plaats van €3.590",
+    ]

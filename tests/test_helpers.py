@@ -173,3 +173,13 @@ def test_no_double_contact_after_booking_an_advice_call():
     prompt = " ".join(build_system_prompt([], lead_capture=True).split())
     assert "bied dan niet ook aan om de gegevens door te geven" in prompt
     assert "adviesgesprek" in SUMMARY_SCHEMA["properties"]["summary"]["description"]
+
+
+def test_course_duration_shown_to_advisor():
+    from app.prompts import format_courses_block
+    course = {"name": "Systemisch Opsteller", "category": "Systemisch", "level": "Gevorderd",
+              "prerequisites": "Familieopstellingen Verdieping", "description": "Opleiding.",
+              "price": 3450, "duration": "14 dagen", "upcoming_schedule": None,
+              "certification": None, "url": None}
+    block = format_courses_block([course])
+    assert "vereisten: Familieopstellingen Verdieping" in block and "duur: 14 dagen" in block

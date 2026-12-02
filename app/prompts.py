@@ -38,7 +38,7 @@ def fetch_courses(database_url: str) -> list[dict]:
             # offered. Measured from the latest scrape rather than from now,
             # so a scraper outage doesn't empty the course list.
             cur.execute(
-                "SELECT id, name, category, level, prerequisites, description, price, "
+                "SELECT id, name, category, level, prerequisites, description, price, duration, "
                 "upcoming_schedule, certification, url "
                 "FROM courses "
                 "WHERE updated_at >= (SELECT max(updated_at) FROM courses) - %s * interval '1 hour' "
@@ -83,6 +83,8 @@ def format_courses_block(courses: list[dict]) -> str:
         # Said explicitly, so the advisor doesn't present a course without dates
         # (or an event that has already happened) as something to book now.
         lines.append(f"  eerstvolgende data: {c.get('upcoming_schedule') or 'geen geplande data'}")
+        if c.get("duration"):
+            lines.append(f"  duur: {c['duration']}")
         if c.get("certification"):
             lines.append(f"  certificering: {c['certification']}")
         if c.get("url"):

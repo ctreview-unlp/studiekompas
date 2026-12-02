@@ -140,9 +140,9 @@ def find_field_after_label(soup: BeautifulSoup, label: str) -> str | None:
     Elementor renders each label/value pair as two separate sibling widgets.
     Find the <h5> matching the label, go UP two levels to its outer
     .elementor-element wrapper, then look at THAT element's next sibling
-    for the value.
+    for the value. Some pages write the label with a colon ("Vooropleiding:").
     """
-    pattern = re.compile(rf"^\s*{re.escape(label)}\s*$", re.IGNORECASE)
+    pattern = re.compile(rf"^\s*{re.escape(label)}\s*:?\s*$", re.IGNORECASE)
     label_tag = soup.find("h5", string=pattern)
     if not label_tag:
         return None
@@ -403,6 +403,47 @@ def build_schedule_summary(offers: list[dict]) -> str | None:
     return "; ".join(parts)
 
 
+BUNDLE_HEADING = re.compile(r"^\d\.\s+Opleidingstraject\b")
+BUNDLE_DURATION = re.compile(r"\d\s*x\s*\d+\s+(?:dagen|avonden)", re.IGNORECASE)
+BUNDLE_PRICE = re.compile(r"^(Originele prijs|Bundelprijs):?\s*(€\s?[\d.,]+)", re.IGNORECASE)
+
+
+def parse_bundles(soup: BeautifulSoup) -> list[str]:
+    """
+    One line per package on the bundelpakketten page: the courses in it,
+    their length, and the bundle price next to the original price. Each
+    package is a card that starts with a numbered "Opleidingstraject ..."
+    heading, lists its courses joined by "+" lines, then its duration, and
+    ends with both prices.
+    """
+    lines = [l.strip() for l in soup.get_text("\n").splitlines() if l.strip()]
+    bundles = []
+    for i, line in enumerate(lines):
+        if not BUNDLE_HEADING.match(line):
+            continue
+        title = BUNDLE_HEADING.sub("Opleidingstraject", line).strip()
+        parts, duration, prices = [], None, {}
+        for nxt in lines[i + 1:i + 60]:
+            if BUNDLE_HEADING.match(nxt):
+                break
+            if duration is None:
+                if BUNDLE_DURATION.search(nxt):
+                    duration = nxt
+                elif nxt != "+":
+                    parts.append(nxt.lstrip("+ ").replace("Pracitioner", "Practitioner"))
+                continue
+            m = BUNDLE_PRICE.match(nxt)
+            if m:
+                prices[m.group(1).lower()] = m.group(2).replace(" ", "")
+                if len(prices) == 2:
+                    break
+        if parts and "bundelprijs" in prices:
+            was = f" in plaats van {prices['originele prijs']}" if "originele prijs" in prices else ""
+            bundles.append(f"{title}: {' + '.join(parts)} ({duration}), "
+                           f"bundelprijs {prices['bundelprijs']}{was}")
+    return bundles
+
+
 class PageGone(Exception):
     """The course page no longer exists: the course has been taken offline."""
 
@@ -452,6 +493,12 @@ def scrape_course(name: str, url: str, category: str, retries: int = 2) -> dict:
         price = 0
 
     upcoming_schedule = build_schedule_summary(offers)
+
+    # The bundle page has a price per package rather than one price, so its
+    # packages go into the description, where the advisor can quote them.
+    bundles = parse_bundles(soup) if category == "Bundels" else []
+    if bundles:
+        description = (description or "") + "\nPakketten:\n" + "\n".join(f"- {b}" for b in bundles)
 
     level = "Beginner" if not prerequisites or prerequisites.strip().lower() == "geen" else "Gevorderd"
 
