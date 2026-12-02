@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS courses (
 -- Added after the first deploy; keeps re-running this file safe on an existing database.
 ALTER TABLE courses ADD COLUMN IF NOT EXISTS upcoming_schedule TEXT;
 ALTER TABLE courses ADD COLUMN IF NOT EXISTS certification TEXT;
+-- Questions and answers from the page's FAQ, as [{"vraag": ..., "antwoord": ...}].
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS faq JSONB;
 
 -- One row per scheduled run of a course (location, date, trainer), as scraped from unlp.nl.
 CREATE TABLE IF NOT EXISTS course_schedules (

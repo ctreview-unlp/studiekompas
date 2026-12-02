@@ -42,6 +42,7 @@ from app.admin import router as admin_router
 from app.stats import router as stats_router
 from app.course_links import link_course_names
 from app.enrollment import enforce_enrollment_intent
+from app.faq import COURSE_FAQ_TOOL, faq_result, fetch_faq
 from app.leads import SAVE_LEAD_TOOL, InvalidLead, clean_lead
 from app import trengo
 from app.notify import send_lead_email
@@ -92,8 +93,9 @@ MAX_MESSAGE_CHARS = 2000
 MAX_HISTORY_MESSAGES = 30
 # A real advice conversation never needs this many turns; past it, hand off to a human.
 MAX_USER_TURNS = 40
-# Model calls per visitor message: one reply, plus a follow-up after a tool call.
-MAX_TOOL_ROUNDS = 3
+# Model calls per visitor message: one reply, plus a follow-up after each
+# tool call (an FAQ lookup and saving a lead can both happen in one turn).
+MAX_TOOL_ROUNDS = 4
 
 # Shown when the model declines to answer (stop_reason "refusal").
 REFUSAL_REPLY = (
@@ -223,9 +225,15 @@ def chat(req: ChatRequest, request: Request, background: BackgroundTasks):
         system.append({"type": "text", "text": lead_already_saved(existing_lead)})
 
     saved_lead = {}
+    tools = [COURSE_FAQ_TOOL] + ([SAVE_LEAD_TOOL] if LEAD_CAPTURE_ENABLED else [])
 
     def run_tool(block) -> dict:
         """Execute a tool call from the model and build its tool_result."""
+        if block.name == "course_faq":
+            course = str(block.input.get("course", ""))
+            content, is_error = faq_result(course, fetch_faq(DATABASE_URL, course))
+            return {"type": "tool_result", "tool_use_id": block.id, "content": content,
+                    **({"is_error": True} if is_error else {})}
         if block.name != "save_lead" or not LEAD_CAPTURE_ENABLED:
             return {"type": "tool_result", "tool_use_id": block.id, "is_error": True,
                     "content": f"Onbekende tool: {block.name}"}
@@ -251,7 +259,7 @@ def chat(req: ChatRequest, request: Request, background: BackgroundTasks):
                 output_config={"effort": EFFORT},
                 betas=[FALLBACK_BETA],
                 fallbacks="default",
-                **({"tools": [SAVE_LEAD_TOOL]} if LEAD_CAPTURE_ENABLED else {}),
+                tools=tools,
                 system=system,
                 messages=messages,
             )

@@ -3,7 +3,7 @@ import datetime
 from bs4 import BeautifulSoup
 
 from app.scripts.scrape_unlp_courses import (
-    extract_price, find_field_after_label, parse_bundles, parse_listed_dates, select_upcoming,
+    extract_price, find_field_after_label, parse_bundles, parse_faq, parse_listed_dates, select_upcoming,
 )
 
 
@@ -97,3 +97,14 @@ def test_bundle_packages_with_prices():
         "Opleidingstraject tot NLP Master Practitioner: NLP Practitioner online + NLP Master "
         "Practitioner online (2x 16 avonden), bundelprijs €3.000 in plaats van €3.590",
     ]
+
+
+def test_faq_read_from_structured_data():
+    page = soup(
+        '<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage"},'
+        '{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Hoe groot is de groep?",'
+        '"acceptedAnswer":{"@type":"Answer","text":"<p>Maximaal <b>22</b> deelnemers. </p>"}},'
+        '{"@type":"Question","name":"Leeg?","acceptedAnswer":{"text":""}}]}]}</script>'
+        '<script type="application/ld+json">not json</script>'
+    )
+    assert parse_faq(page) == [{"vraag": "Hoe groot is de groep?", "antwoord": "Maximaal 22 deelnemers."}]

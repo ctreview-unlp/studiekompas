@@ -183,3 +183,16 @@ def test_course_duration_shown_to_advisor():
               "certification": None, "url": None}
     block = format_courses_block([course])
     assert "vereisten: Familieopstellingen Verdieping" in block and "duur: 14 dagen" in block
+
+
+def test_faq_availability_shown_and_results_formatted():
+    from app.faq import faq_result
+    from app.prompts import build_system_prompt, format_courses_block
+    course = {"name": "Systemisch Opsteller", "category": "Systemisch", "level": "Gevorderd",
+              "prerequisites": None, "description": "Opleiding.", "price": None,
+              "upcoming_schedule": None, "certification": None, "url": None, "faq_count": 11}
+    assert "veelgestelde vragen: 11 (op te vragen met course_faq)" in format_courses_block([course])
+    assert "course_faq" in build_system_prompt([])
+    assert faq_result("X", None)[1] is True
+    assert faq_result("X", []) == ("Bij X staan geen veelgestelde vragen op de website.", False)
+    assert faq_result("X", [{"vraag": "V?", "antwoord": "A."}]) == ("Vraag: V?\nAntwoord: A.", False)

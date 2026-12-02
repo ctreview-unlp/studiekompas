@@ -218,7 +218,7 @@ def test_invalid_lead_is_not_saved_and_model_is_told(setup, monkeypatch):
 def test_lead_capture_off_by_default_refers_to_email(setup):
     post_chat(setup.client)
     call = setup.calls[0]
-    assert "tools" not in call
+    assert [t["name"] for t in call["tools"]] == ["course_faq"]
     system = call["system"][0]["text"]
     assert "mailto:info@unlp.nl" in system and "save_lead" not in system
 
@@ -269,3 +269,30 @@ def test_advisor_told_when_details_were_already_passed_on(setup, monkeypatch):
     assert "cache_control" in cached and "cache_control" not in context
     assert "al met save_lead doorgegeven" in context["text"]
     assert "sanne@example.nl" in context["text"] and "telefoon" not in context["text"]
+
+
+def faq_call(course):
+    return SimpleNamespace(
+        content=[Block(type="tool_use", id="toolu_faq", name="course_faq", input={"course": course})],
+        stop_reason="tool_use",
+    )
+
+
+def test_advisor_looks_up_a_course_faq(setup, monkeypatch):
+    asked = []
+    monkeypatch.setattr(main, "fetch_faq", lambda _db, course: asked.append(course) or [
+        {"vraag": "Hoe groot is de groep?", "antwoord": "Maximaal 22 deelnemers."}])
+    setup.replies[:] = [faq_call("Systemisch Opsteller"), text_response("De groep is maximaal 22 deelnemers.")]
+    res = post_chat(setup.client, message="Hoe groot zijn de groepen bij Systemisch Opsteller?")
+
+    assert res.json()["reply"] == "De groep is maximaal 22 deelnemers."
+    assert asked == ["Systemisch Opsteller"]
+    result = setup.calls[1]["messages"][-1]["content"][0]
+    assert "Maximaal 22 deelnemers." in result["content"] and not result.get("is_error")
+
+
+def test_unknown_course_faq_is_an_error_for_the_model(setup, monkeypatch):
+    monkeypatch.setattr(main, "fetch_faq", lambda _db, course: None)
+    setup.replies[:] = [faq_call("Bestaat niet"), text_response("Die opleiding ken ik niet.")]
+    post_chat(setup.client)
+    assert setup.calls[1]["messages"][-1]["content"][0]["is_error"] is True

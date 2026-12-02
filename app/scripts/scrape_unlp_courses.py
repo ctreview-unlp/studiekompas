@@ -21,6 +21,7 @@ Three kinds of data are extracted per course:
 
 import argparse
 import datetime
+import json
 from collections import Counter
 import re
 import time
@@ -444,6 +445,38 @@ def parse_bundles(soup: BeautifulSoup) -> list[str]:
     return bundles
 
 
+def parse_faq(soup: BeautifulSoup) -> list[dict]:
+    """
+    The page's FAQ, read from the schema.org FAQPage data the site embeds
+    for search engines (JSON-LD), which holds the same questions and
+    answers as the accordion on the page.
+    """
+    faq = []
+    for tag in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(tag.string or "")
+        except ValueError:
+            continue
+        stack = [data]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, list):
+                stack.extend(item)
+            elif isinstance(item, dict):
+                stack.extend(item.get("@graph", []))
+                if item.get("@type") != "FAQPage":
+                    continue
+                for entry in item.get("mainEntity", []):
+                    question = " ".join((entry.get("name") or "").split())
+                    answer = (entry.get("acceptedAnswer") or {}).get("text") or ""
+                    if "<" in answer:
+                        answer = BeautifulSoup(answer, "html.parser").get_text(" ")
+                    answer = " ".join(answer.split())
+                    if question and answer:
+                        faq.append({"vraag": question, "antwoord": answer})
+    return faq
+
+
 class PageGone(Exception):
     """The course page no longer exists: the course has been taken offline."""
 
@@ -514,6 +547,7 @@ def scrape_course(name: str, url: str, category: str, retries: int = 2) -> dict:
         "url": url,
         "offers": offers,
         "upcoming_schedule": upcoming_schedule,
+        "faq": parse_faq(soup),
     }
 
 
@@ -537,6 +571,7 @@ def main():
                 print(f"  prerequisites:      {data['prerequisites']!r}")
                 print(f"  duration:           {data['duration']!r}")
                 print(f"  certification:      {data['certification']!r}")
+                print(f"  faq:                {len(data['faq'])} vragen")
                 print(f"  price:              {data['price']!r}")
                 print(f"  upcoming_schedule:  {data['upcoming_schedule']!r}")
                 print(f"  offers found:       {len(data['offers'])}")
@@ -561,6 +596,7 @@ def main():
 
     from app.scripts.ingest_courses import DATABASE_URL
     import psycopg
+    from psycopg.types.json import Jsonb
 
     with psycopg.connect(DATABASE_URL) as conn:
         with conn.cursor() as cur:
@@ -576,10 +612,10 @@ def main():
                     """
                     INSERT INTO courses (name, category, level, prerequisites, description,
                                           price, duration, next_start_date, url, upcoming_schedule,
-                                          certification)
+                                          certification, faq)
                     VALUES (%(name)s, %(category)s, %(level)s, %(prerequisites)s, %(description)s,
                             %(price)s, %(duration)s, NULL, %(url)s, %(upcoming_schedule)s,
-                            %(certification)s)
+                            %(certification)s, %(faq)s)
                     ON CONFLICT (name) DO UPDATE SET
                         category = EXCLUDED.category,
                         level = EXCLUDED.level,
@@ -590,10 +626,11 @@ def main():
                         url = EXCLUDED.url,
                         upcoming_schedule = EXCLUDED.upcoming_schedule,
                         certification = EXCLUDED.certification,
+                        faq = EXCLUDED.faq,
                         updated_at = now()
                     RETURNING id;
                     """,
-                    course,
+                    {**course, "faq": Jsonb(course.get("faq") or [])},
                 )
                 course_id = cur.fetchone()[0]
                 # Embeddings are no longer used; clear any left from older runs.

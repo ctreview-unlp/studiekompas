@@ -39,7 +39,7 @@ def fetch_courses(database_url: str) -> list[dict]:
             # so a scraper outage doesn't empty the course list.
             cur.execute(
                 "SELECT id, name, category, level, prerequisites, description, price, duration, "
-                "upcoming_schedule, certification, url "
+                "upcoming_schedule, certification, url, coalesce(jsonb_array_length(faq), 0) AS faq_count "
                 "FROM courses "
                 "WHERE updated_at >= (SELECT max(updated_at) FROM courses) - %s * interval '1 hour' "
                 "ORDER BY category, level, name;",
@@ -86,6 +86,8 @@ def format_courses_block(courses: list[dict]) -> str:
             lines.append(f"  duur: {c['duration']}")
         if c.get("certification"):
             lines.append(f"  certificering: {c['certification']}")
+        if c.get("faq_count"):
+            lines.append(f"  veelgestelde vragen: {c['faq_count']} (op te vragen met course_faq)")
         if c.get("url"):
             lines.append(f"  informatiepagina: {c['url']}")
     return "\n".join(lines)
@@ -275,6 +277,14 @@ je gewoon aanraden.
 
 Staat "bijna vol" of "vol" bij een datum, dan mag je dat noemen; een aantal vrije
 plekken wordt niet gepubliceerd, dus noem dat niet.
+
+Bij veel opleidingen staan veelgestelde vragen op de website, over bijvoorbeeld
+toelating, groepsgrootte, studiebelasting, betaling, lunch, een gemiste dag
+inhalen of terugbetaling. Die staan niet hieronder; je haalt ze per opleiding op
+met de tool course_faq. Vraagt een bezoeker iets over een opleiding wat niet in de
+gegevens staat, en staan er bij die opleiding veelgestelde vragen, zoek het dan
+eerst daar op voordat je zegt dat je het niet weet. Ook wat je daar vindt, geef
+je alleen weer zoals het er staat.
 
 Vind je een product, evenement of aanbod niet terug in de gegevens, dan betekent
 dat niet dat UNLP het niet aanbiedt; de gegevens zijn niet volledig. Zeg dat je
