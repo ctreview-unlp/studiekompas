@@ -108,3 +108,50 @@ def test_statistics_start_at_launch(client, monkeypatch):
     assert "Vanaf de livegang op 12-10-2026" in client.get("/stats").text
     monkeypatch.setenv("STATS_LIVE_SINCE", "2026-11-01")
     assert live_since() == date(2026, 11, 1)
+
+
+def test_question_export_writes_csv_per_theme(monkeypatch, capsys):
+    import csv
+    import io
+    import json
+    from types import SimpleNamespace
+    from app.scripts import topic_report
+
+    seen = []
+
+    def transcripts(_db, keys, days, limit):
+        seen.append((keys, days))
+        if keys == topic_report.TOPIC_GROUPS["Praktische vragen"]:
+            return [[{"role": "user", "content": "Wat kost de Practitioner?"}]] * 3
+        return []
+
+    class Stream:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+        def __enter__(self):
+            return self
+        def __exit__(self, *exc):
+            return False
+        def get_final_message(self):
+            assert '<gesprek nr="3">' in self.kwargs["messages"][0]["content"]
+            vragen = [
+                {"vraag": "Kan ik in termijnen betalen?", "aantal_gesprekken": 1,
+                 "beantwoord": "nee", "toelichting": "Geen info over termijnen."},
+                {"vraag": "Wat kost de Practitioner?", "aantal_gesprekken": 3,
+                 "beantwoord": "ja", "toelichting": "genegeerd"},
+            ]
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text=json.dumps({"vragen": vragen}))])
+
+    monkeypatch.setattr(topic_report, "topic_transcripts", transcripts)
+    monkeypatch.setattr(topic_report.claude.messages, "stream", lambda **kw: Stream(**kw))
+    topic_report.export()
+
+    out, err = capsys.readouterr()
+    rows = list(csv.reader(io.StringIO(out)))
+    assert rows[0] == topic_report.EXPORT_COLUMNS
+    assert rows[1:] == [
+        ["Praktische vragen", "Wat kost de Practitioner?", "3", "3", "ja", ""],
+        ["Praktische vragen", "Kan ik in termijnen betalen?", "1", "3", "nee", "Geen info over termijnen."],
+    ]
+    assert len(seen) == len(topic_report.TOPIC_GROUPS) and all(days is None for _, days in seen)
+    assert "Praktische vragen: 3 conversations" in err
