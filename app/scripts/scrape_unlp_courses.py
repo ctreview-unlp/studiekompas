@@ -94,8 +94,10 @@ COURSE_URLS = {
         ("NLP Coach opleiding met NOBCO accreditatie", "https://unlp.nl/opleidingen/nlp-coach/"),
     ],
     "Zakelijke trainingen": [
+        # The site also has /authentiek-presenteren-2/: the same training and
+        # date with less information, which made the advisor contradict itself
+        # about the number of days. Only the full page is scraped.
         ("Authentiek Presenteren", "https://unlp.nl/opleidingen/authentiek-presenteren/"),
-        ("Authentiek Presenteren (3 dagen)", "https://unlp.nl/opleidingen/authentiek-presenteren-2/"),
     ],
     "Online": [
         ("NLP Practitioner Online", "https://unlp.nl/opleidingen/nlp-practitioner-online/"),

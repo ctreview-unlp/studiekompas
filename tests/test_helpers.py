@@ -175,6 +175,13 @@ def test_no_double_contact_after_booking_an_advice_call():
     assert "adviesgesprek" in SUMMARY_SCHEMA["properties"]["summary"]["description"]
 
 
+def test_request_for_a_person_gets_all_routes_at_once():
+    from app.prompts import build_system_prompt
+    prompt = " ".join(build_system_prompt([], lead_capture=True).split())
+    assert "Vraagt een bezoeker om een mens te spreken, ook als dat het eerste bericht is" in prompt
+    assert "niet live kunt doorverbinden" in prompt
+
+
 def test_course_duration_shown_to_advisor():
     from app.prompts import format_courses_block
     course = {"name": "Systemisch Opsteller", "category": "Systemisch", "level": "Gevorderd",
