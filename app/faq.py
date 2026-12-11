@@ -10,20 +10,30 @@ course's FAQ when a visitor asks something the course data doesn't cover.
 
 import psycopg
 
+# Name under which the scraper stores UNLP's general FAQ and subsidy page
+# (questions not about one course), so this tool can look them up as well.
+GENERAL_FAQ = "Algemeen"
+
 COURSE_FAQ_TOOL = {
     "name": "course_faq",
     "description": (
         "Haal de veelgestelde vragen en antwoorden op van de informatiepagina van één "
         "opleiding, bijvoorbeeld over toelating, groepsgrootte, studiebelasting, betaling, "
         "lunch, een gemiste dag inhalen of terugbetaling. Gebruik dit als de bezoeker iets "
-        "over een opleiding vraagt wat niet in de opleidingsgegevens staat."
+        "over een opleiding vraagt wat niet in de opleidingsgegevens staat. Met de naam "
+        f"\"{GENERAL_FAQ}\" haal je de algemene veelgestelde vragen van UNLP op, over "
+        "bijvoorbeeld betalen in termijnen, vergoeding door de werkgever of het UWV, "
+        "subsidie, het jongerentarief, belastingaftrek, annuleren en certificaten."
     ),
     "input_schema": {
         "type": "object",
         "properties": {
             "course": {
                 "type": "string",
-                "description": "Naam van de opleiding, exact zoals in de lijst met opleidingen.",
+                "description": (
+                    "Naam van de opleiding, exact zoals in de lijst met opleidingen, "
+                    f"of \"{GENERAL_FAQ}\" voor de algemene vragen."
+                ),
             },
         },
         "required": ["course"],

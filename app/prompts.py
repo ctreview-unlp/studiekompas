@@ -10,6 +10,7 @@ import psycopg
 
 from app.about_unlp import ABOUT_UNLP
 from app.course_data import format_price, summarize_prices
+from app.faq import GENERAL_FAQ
 
 
 # Contact buttons. WhatsApp messages to this number arrive in Trengo, like
@@ -42,8 +43,9 @@ def fetch_courses(database_url: str) -> list[dict]:
                 "upcoming_schedule, certification, url, coalesce(jsonb_array_length(faq), 0) AS faq_count "
                 "FROM courses "
                 "WHERE updated_at >= (SELECT max(updated_at) FROM courses) - %s * interval '1 hour' "
+                "AND category <> %s "
                 "ORDER BY category, level, name;",
-                (FRESHNESS_HOURS,),
+                (FRESHNESS_HOURS, GENERAL_FAQ),
             )
             cols = [d.name for d in cur.description]
             courses = [dict(zip(cols, row)) for row in cur.fetchall()]
@@ -293,6 +295,12 @@ met de tool course_faq. Vraagt een bezoeker iets over een opleiding wat niet in 
 gegevens staat, en staan er bij die opleiding veelgestelde vragen, zoek het dan
 eerst daar op voordat je zegt dat je het niet weet. Ook wat je daar vindt, geef
 je alleen weer zoals het er staat.
+
+Vragen die niet over één opleiding gaan, zoals betalen in termijnen, vergoeding
+door de werkgever of het UWV, subsidie, het jongerentarief, belastingaftrek,
+annuleren of certificaten, zoek je op in de algemene veelgestelde vragen: roep
+course_faq aan met de naam "Algemeen". Doe dat ook als de vraag over één opleiding
+gaat maar het antwoord daar niet staat.
 
 Vind je een product, evenement of aanbod niet terug in de gegevens, dan betekent
 dat niet dat UNLP het niet aanbiedt; de gegevens zijn niet volledig. Zeg dat je

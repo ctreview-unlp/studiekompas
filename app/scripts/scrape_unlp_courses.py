@@ -32,6 +32,7 @@ from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 
 from app.course_data import clean_variant, format_price
+from app.faq import GENERAL_FAQ
 
 load_dotenv()
 
@@ -259,6 +260,71 @@ def parse_listed_dates(soup: BeautifulSoup) -> list[dict]:
     return offers
 
 
+# "NLP Trainersopleiding tot Professioneel Trainer met NOBTRA accreditatie - start 18 januari 2027"
+CARD_HEADING = re.compile(r"^(?P<title>.+?)\s+[-–]\s+start\s+(?P<date>\d{1,2} [a-z]+ \d{4})$", re.IGNORECASE)
+# A line in a card's planning: "ma 18 januari 2027", "woe 7 april 2027 (praktijkexamen)"
+PLANNING_DAY = re.compile(r"^[a-z]{2,3}\s+(?P<date>\d{1,2} [a-z]+ \d{4})", re.IGNORECASE)
+
+
+def card_section(card, title: str):
+    """The text of a card's accordion item with this title (Planning, Trainer), or None."""
+    for item in card.select("details.e-n-accordion-item"):
+        heading = item.select_one(".e-n-accordion-item-title-text")
+        region = item.select_one("[role=region]")
+        if heading and region and heading.get_text(strip=True).lower() == title.lower():
+            return region
+    return None
+
+
+def parse_card_offers(soup: BeautifulSoup) -> list[dict]:
+    """
+    Fallback for pages whose dates are hand-built Elementor cards instead of
+    Carta offer blocks, like the NLP Trainersopleiding: a heading
+    "<variant> - start <date>", the location, a Planning and a Trainer
+    accordion, the price and a "Schrijf je in" button. Template cards
+    without such a heading (placeholder text, no link) are skipped.
+    """
+    offers = []
+    for heading in soup.find_all(["h2", "h3", "h4"]):
+        match = CARD_HEADING.match(heading.get_text(" ", strip=True))
+        start_date = parse_dutch_date(match.group("date")) if match else None
+        if not start_date:
+            continue
+        # The card is the smallest container around the heading that also
+        # holds the sign-up button.
+        card = heading
+        while card is not None and not card.select("a.elementor-button"):
+            card = card.parent
+        if card is None:
+            continue
+
+        location_tag = card.select_one("span.elementor-heading-title")
+        price_tag = next((h for h in card.select(".elementor-heading-title")
+                          if h.get_text(strip=True).startswith("€")), None)
+        link = card.select_one("a.elementor-button[href^='http']")
+        trainer = card_section(card, "Trainer")
+        planning = card_section(card, "Planning")
+        days = []
+        for line in (planning.stripped_strings if planning else []):
+            day = PLANNING_DAY.match(line)
+            day_date = parse_dutch_date(day.group("date")) if day else None
+            if day_date and DUTCH_WEEKDAYS[day_date.weekday()] not in days:
+                days.append(DUTCH_WEEKDAYS[day_date.weekday()])
+        days.sort(key=lambda d: list(DUTCH_WEEKDAYS.values()).index(d))
+
+        offers.append({
+            "location": location_tag.get_text(strip=True) if location_tag else None,
+            "start_date": start_date,
+            "trainer": (trainer.get_text(" ", strip=True) or None) if trainer else None,
+            "variant": match.group("title").strip(),
+            "price": parse_price_str(price_tag.get_text(strip=True)) if price_tag else None,
+            "enrollment_url": link["href"] if link else None,
+            "availability_status": None,
+            "lesdagen": days,
+        })
+    return offers
+
+
 def parse_availability_status(article) -> str:
     """
     Read the offer's availability status from its CSS class.
@@ -447,12 +513,46 @@ def parse_bundles(soup: BeautifulSoup) -> list[str]:
     return bundles
 
 
+def faq_pair(question: str, answer: str) -> dict | None:
+    question, answer = " ".join(question.split()), " ".join(answer.split())
+    return {"vraag": question, "antwoord": answer} if question and answer else None
+
+
+def parse_visible_faq(soup: BeautifulSoup) -> list[dict]:
+    """
+    The FAQ as visitors see it. Course pages show it as Elementor
+    accordions (often one per column) after a "Veelgestelde vragen"
+    heading; the same accordion markup is used higher up the page for
+    course content and a course's Planning and Trainer, hence the heading.
+    The general FAQ page uses button.accordion with a div.panel per answer.
+    """
+    pairs = []
+    heading = next((h for h in soup.find_all(["h2", "h3"])
+                    if h.get_text(" ", strip=True).lower().startswith("veelgestelde vragen")), None)
+    items = heading.find_all_next("details", class_="e-n-accordion-item") if heading else []
+    for item in items:
+        question = item.select_one(".e-n-accordion-item-title-text")
+        answer = item.select_one("[role=region]")
+        if question and answer:
+            pairs.append(faq_pair(question.get_text(" "), answer.get_text(" ")))
+    for button in soup.select("button.accordion"):
+        panel = button.find_next_sibling("div", class_="panel")
+        if panel:
+            pairs.append(faq_pair(button.get_text(" "), panel.get_text(" ")))
+    return [p for p in pairs if p]
+
+
 def parse_faq(soup: BeautifulSoup) -> list[dict]:
     """
-    The page's FAQ, read from the schema.org FAQPage data the site embeds
-    for search engines (JSON-LD), which holds the same questions and
-    answers as the accordion on the page.
+    The page's FAQ. The visible accordion comes first: the schema.org
+    FAQPage data the site embeds for search engines (JSON-LD) is not always
+    updated along with it (NLP voor Jongeren said 17-21 there, 16-21 on the
+    page). The JSON-LD is the fallback for pages without a recognised
+    accordion.
     """
+    visible = parse_visible_faq(soup)
+    if visible:
+        return visible
     faq = []
     for tag in soup.find_all("script", type="application/ld+json"):
         try:
@@ -469,13 +569,12 @@ def parse_faq(soup: BeautifulSoup) -> list[dict]:
                 if item.get("@type") != "FAQPage":
                     continue
                 for entry in item.get("mainEntity", []):
-                    question = " ".join((entry.get("name") or "").split())
                     answer = (entry.get("acceptedAnswer") or {}).get("text") or ""
                     if "<" in answer:
                         answer = BeautifulSoup(answer, "html.parser").get_text(" ")
-                    answer = " ".join(answer.split())
-                    if question and answer:
-                        faq.append({"vraag": question, "antwoord": answer})
+                    pair = faq_pair(entry.get("name") or "", answer)
+                    if pair:
+                        faq.append(pair)
     return faq
 
 
@@ -490,23 +589,23 @@ def is_gone(resp: requests.Response) -> bool:
     return bool(resp.history) and urlparse(resp.url).path in ("", "/")
 
 
-def scrape_course(name: str, url: str, category: str, retries: int = 2) -> dict:
+def fetch_page(url: str, retries: int = 2) -> BeautifulSoup:
     last_error = None
-    resp = None
     for _ in range(retries):
         try:
             resp = requests.get(url, headers=HEADERS, timeout=25)
             if is_gone(resp):
                 raise PageGone(f"{resp.status_code} {resp.url}")
             resp.raise_for_status()
-            break
+            return BeautifulSoup(resp.text, "html.parser")
         except requests.exceptions.RequestException as e:
             last_error = e
             time.sleep(2)
-    else:
-        raise last_error
+    raise last_error
 
-    soup = BeautifulSoup(resp.text, "html.parser")
+
+def scrape_course(name: str, url: str, category: str, retries: int = 2) -> dict:
+    soup = fetch_page(url, retries)
 
     description = None
     meta_desc = soup.find("meta", attrs={"name": "description"}) or soup.find(
@@ -518,7 +617,7 @@ def scrape_course(name: str, url: str, category: str, retries: int = 2) -> dict:
     prerequisites = find_field_after_label(soup, "Vooropleiding")
     duration = find_field_after_label(soup, "Opleidingsduur")
     certification = find_field_after_label(soup, "Certificering")
-    offers = parse_offers(soup) or parse_listed_dates(soup)
+    offers = parse_offers(soup) or parse_card_offers(soup) or parse_listed_dates(soup)
     # A page can list variants at different prices, so the first € amount on
     # the page is unreliable. Prefer the scheduled offers' prices (the lowest,
     # as a "from" price); the prompt shows the price per variant separately.
@@ -550,6 +649,45 @@ def scrape_course(name: str, url: str, category: str, retries: int = 2) -> dict:
         "offers": offers,
         "upcoming_schedule": upcoming_schedule,
         "faq": parse_faq(soup),
+    }
+
+
+# Questions that aren't about one course (paying in instalments, employer or
+# UWV funding, subsidies, cancelling, certificates) are answered on these
+# pages. They are stored as one row in courses, so the course_faq tool can
+# look them up, and kept out of the course list (see fetch_courses).
+GENERAL_FAQ_URL = "https://unlp.nl/over-ons/veel-gestelde-vragen/"
+SUBSIDY_URL = "https://unlp.nl/over-ons/subsidie/"
+
+
+def page_text(soup: BeautifulSoup) -> str:
+    """The main text of a plain WordPress page, without the newsletter form below it."""
+    main = soup.select_one("#primary") or soup.body or soup
+    text = " ".join(main.get_text(" ").split())
+    return text.split("Schrijf je in voor onze nieuwsbrief")[0].strip()
+
+
+def scrape_general_info() -> dict:
+    faq = parse_faq(fetch_page(GENERAL_FAQ_URL))
+    subsidy = page_text(fetch_page(SUBSIDY_URL))
+    if subsidy:
+        faq.append({"vraag": "Subsidie, jongerentarief en vergoeding via het UWV (pagina Subsidie aanvragen)",
+                    "antwoord": subsidy})
+    if not faq:
+        raise ValueError("no questions found on the general pages")
+    return {
+        "name": GENERAL_FAQ,
+        "category": GENERAL_FAQ,
+        "level": "Beginner",
+        "prerequisites": None,
+        "description": "Algemene veelgestelde vragen over UNLP",
+        "price": None,
+        "duration": None,
+        "certification": None,
+        "url": GENERAL_FAQ_URL,
+        "offers": [],
+        "upcoming_schedule": None,
+        "faq": faq,
     }
 
 
@@ -587,6 +725,15 @@ def main():
                 # (see fetch_courses in app/prompts.py).
                 print(f"  FAILED: {e}")
             time.sleep(1)
+
+    print(f"Scraping: algemene vragen ({GENERAL_FAQ_URL}, {SUBSIDY_URL})")
+    try:
+        general = scrape_general_info()
+        results.append(general)
+        print(f"  faq:                {len(general['faq'])} vragen")
+    except Exception as e:
+        # Like a course: the previous version stays until the next run.
+        print(f"  FAILED: {e}")
 
     print(f"\nScraped {len(results)} course pages.")
     if gone:

@@ -182,6 +182,15 @@ def test_request_for_a_person_gets_all_routes_at_once():
     assert "niet live kunt doorverbinden" in prompt
 
 
+def test_general_questions_looked_up_in_general_faq():
+    from app.faq import COURSE_FAQ_TOOL, GENERAL_FAQ
+    from app.prompts import build_system_prompt
+    for lead_capture in (False, True):
+        prompt = " ".join(build_system_prompt([], lead_capture=lead_capture).split())
+        assert f'roep course_faq aan met de naam "{GENERAL_FAQ}"' in prompt
+    assert "UWV" in COURSE_FAQ_TOOL["description"]
+
+
 def test_course_duration_shown_to_advisor():
     from app.prompts import format_courses_block
     course = {"name": "Systemisch Opsteller", "category": "Systemisch", "level": "Gevorderd",

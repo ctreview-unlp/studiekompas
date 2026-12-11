@@ -3,7 +3,8 @@ import datetime
 from bs4 import BeautifulSoup
 
 from app.scripts.scrape_unlp_courses import (
-    extract_price, find_field_after_label, parse_bundles, parse_faq, parse_listed_dates, select_upcoming,
+    extract_price, find_field_after_label, page_text, parse_bundles, parse_card_offers, parse_faq,
+    parse_listed_dates, select_upcoming,
 )
 
 
@@ -108,3 +109,66 @@ def test_faq_read_from_structured_data():
         '<script type="application/ld+json">not json</script>'
     )
     assert parse_faq(page) == [{"vraag": "Hoe groot is de groep?", "antwoord": "Maximaal 22 deelnemers."}]
+
+
+def accordion_item(title, body):
+    return (f'<details class="e-n-accordion-item"><summary><div class="e-n-accordion-item-title-text"> {title} '
+            f'</div></summary><div role="region">{body}</div></details>')
+
+
+def card(heading, price, href, planning="", trainer=""):
+    return (
+        f'<div class="card"><h3 class="elementor-heading-title">{heading}</h3>'
+        "<span class=\"elementor-heading-title\">'s-Graveland (Hilversum)</span>"
+        f'<div class="e-n-accordion">{accordion_item("Planning", planning)}{accordion_item("Trainer", trainer)}</div>'
+        f'<h3 class="elementor-heading-title">{price}</h3>'
+        f'<a class="elementor-button" href="{href}">Schrijf je in</a></div>'
+    )
+
+
+def test_dates_read_from_hand_built_cards():
+    page = soup(
+        card("Titel", "€2.995", "#", "<p>Lorem ipsum</p>")
+        + card("NLP Trainersopleiding met NOBTRA accreditatie - start 18 januari 2027", "€4.750",
+               "https://unlp.plugandpay.nl/checkout/trainers-18-01-2027",
+               "<p>ma 18 januari 2027</p><p>di 19 januari 2027</p><p>woe 20 januari 2027</p>",
+               "<p>Alex Vaassen </p>")
+        + card("Certificeringstraject - start 17 december 2026", "€1.650",
+               "https://unlp.plugandpay.nl/checkout/cert-17-12-2026",
+               "<p>do 17 december 2026</p><p>ma 5 april 2027 (praktijkexamen)</p>")
+    )
+    offers = parse_card_offers(page)
+    assert [(o["start_date"], o["variant"], o["price"], o["trainer"]) for o in offers] == [
+        (datetime.date(2027, 1, 18), "NLP Trainersopleiding met NOBTRA accreditatie", 4750, "Alex Vaassen"),
+        (datetime.date(2026, 12, 17), "Certificeringstraject", 1650, None),
+    ]
+    assert offers[0]["location"] == "'s-Graveland (Hilversum)"
+    assert offers[0]["enrollment_url"] == "https://unlp.plugandpay.nl/checkout/trainers-18-01-2027"
+    assert offers[0]["lesdagen"] == ["maandag", "dinsdag", "woensdag"]
+    assert offers[1]["lesdagen"] == ["maandag", "donderdag"]
+
+
+def test_visible_faq_wins_over_outdated_structured_data():
+    page = soup(
+        '<script type="application/ld+json">{"@type":"FAQPage","mainEntity":[{"name":"Hoe oud?",'
+        '"acceptedAnswer":{"text":"Tussen de 17 en 21 jaar."}}]}</script>'
+        '<div class="e-n-accordion">' + accordion_item("Planning", "ma 18 januari 2027") + "</div>"
+        '<h2>Veelgestelde vragen</h2>'
+        '<div class="e-n-accordion">' + accordion_item("Hoe oud?", "<p>Tussen de 16 en 21 jaar.</p>") + "</div>"
+        '<div class="e-n-accordion">' + accordion_item("Lunch?", "<p>Ja.</p>") + "</div>"
+    )
+    assert parse_faq(page) == [
+        {"vraag": "Hoe oud?", "antwoord": "Tussen de 16 en 21 jaar."},
+        {"vraag": "Lunch?", "antwoord": "Ja."},
+    ]
+
+
+def test_general_faq_page_and_subsidy_text():
+    page = soup(
+        '<div class="accordion-section__item"><button class="accordion">Vergoedt het UWV?</button>'
+        '<div class="panel"><p>Wij hebben een scholingsovereenkomst met het UWV.</p></div></div>'
+    )
+    assert parse_faq(page) == [{"vraag": "Vergoedt het UWV?", "antwoord": "Wij hebben een scholingsovereenkomst met het UWV."}]
+    subsidy = soup('<div id="primary"><h4>UWV</h4><p>UNLP is partner van het UWV.</p>'
+                   "<p>Schrijf je in voor onze nieuwsbrief</p><p>Voornaam</p></div>")
+    assert page_text(subsidy) == "UWV UNLP is partner van het UWV."
