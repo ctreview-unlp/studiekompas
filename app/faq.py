@@ -19,7 +19,7 @@ COURSE_FAQ_TOOL = {
     "description": (
         "Haal de veelgestelde vragen en antwoorden op van de informatiepagina van één "
         "opleiding, bijvoorbeeld over toelating, groepsgrootte, studiebelasting, betaling, "
-        "lunch, een gemiste dag inhalen of terugbetaling. Gebruik dit als de bezoeker iets "
+        "lunch, een gemiste dag inhalen, reviewen (de opleiding opnieuw volgen) of terugbetaling. Gebruik dit als de bezoeker iets "
         "over een opleiding vraagt wat niet in de opleidingsgegevens staat. Met de naam "
         f"\"{GENERAL_FAQ}\" haal je de algemene veelgestelde vragen van UNLP op, over "
         "bijvoorbeeld betalen in termijnen, vergoeding door de werkgever of het UWV, "

@@ -39,3 +39,25 @@ geven. Begin niet met wat iemand niet doet. Wil de bezoeker meer over Vincent
 lezen of zijn boeken bekijken, bied dan een knop aan naar zijn pagina. Voor
 incompany programma's verwijs je naar info@unlp.nl.
 """
+
+# Answers UNLP gave for questions visitors ask that the website doesn't
+# answer (or not clearly). Source: Marcel Meijlink, 11 December 2026. Add new
+# ones here as UNLP supplies them.
+UNLP_ANSWERS = """## Antwoorden van UNLP
+Op deze vragen heeft UNLP zelf een antwoord gegeven. Geef ze in je eigen woorden
+weer, zonder er iets aan toe te voegen.
+
+NLP Practitioner bij een ander instituut gevolgd, mag ik dan de NLP Master
+Practitioner bij UNLP doen? In principe ben je dan ook welkom. Het is wel
+belangrijk dat die opleiding qua inhoud en niveau aansluit bij de NLP
+Practitioner van UNLP. Bij twijfel kan de bezoeker het certificaat en de
+vooropleiding voorleggen aan de opleidingsadviseurs.
+
+Hoeveel tijd moet er tussen de NLP Practitioner en de NLP Master Practitioner
+zitten? Er is geen verplichte wachttijd; wat het beste past is persoonlijk.
+Sommige deelnemers gaan graag direct door, omdat ze nog in de leerflow zitten en
+meteen kunnen voortbouwen op wat ze geleerd hebben. Anderen nemen liever eerst
+tijd om het geleerde te integreren, te oefenen en toe te passen in hun dagelijks
+leven. Beide keuzes zijn prima; het gaat erom wat past bij de bezoeker, diens
+manier van leren en persoonlijke ontwikkeling.
+"""

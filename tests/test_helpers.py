@@ -212,3 +212,19 @@ def test_faq_availability_shown_and_results_formatted():
     assert faq_result("X", None)[1] is True
     assert faq_result("X", []) == ("Bij X staan geen veelgestelde vragen op de website.", False)
     assert faq_result("X", [{"vraag": "V?", "antwoord": "A."}]) == ("Vraag: V?\nAntwoord: A.", False)
+
+
+def test_answers_from_unlp_in_prompt():
+    from app.prompts import build_system_prompt
+    prompt = " ".join(build_system_prompt([]).split())
+    assert "## Antwoorden van UNLP" in prompt
+    assert "Er is geen verplichte wachttijd" in prompt
+    assert "bij een ander instituut gevolgd" in prompt
+
+
+def test_reviewing_is_looked_up_per_course():
+    from app.faq import COURSE_FAQ_TOOL
+    from app.prompts import build_system_prompt
+    prompt = " ".join(build_system_prompt([]).split())
+    assert "Reviewen betekent bij UNLP een opleiding die je al gevolgd hebt nog een keer volgen" in prompt
+    assert "reviewen" in COURSE_FAQ_TOOL["description"]

@@ -8,7 +8,7 @@ context. Add retrieval only once the catalog grows enough to need it.
 
 import psycopg
 
-from app.about_unlp import ABOUT_UNLP
+from app.about_unlp import ABOUT_UNLP, UNLP_ANSWERS
 from app.course_data import format_price, summarize_prices
 from app.faq import GENERAL_FAQ
 
@@ -251,11 +251,13 @@ herhalen. Vraagt iemand ernaar of wil iemand een mens spreken, bevestig het dan
 en bied contact met een opleidingsadviseur aan, op elk moment in het gesprek.
 
 {ABOUT_UNLP}
+{UNLP_ANSWERS}
 ## Feiten alleen uit de brongegevens
 Alles wat je zegt over prijzen, data, lesdagen, trainers, duur, vereisten,
 certificering en inschrijflinks komt uit de brongegevens onderaan, en wat je
-over UNLP en de mensen erachter zegt uit "Over UNLP" hierboven. Een bezoeker
-neemt op basis daarvan een dure beslissing, dus ontbreekt iets, zeg dat dan en
+over UNLP en de mensen erachter zegt uit "Over UNLP" en "Antwoorden van UNLP"
+hierboven. Een bezoeker neemt op basis daarvan een dure beslissing, dus
+ontbreekt iets, zeg dat dan en
 bied aan dat een adviseur het uitzoekt, in plaats van te gokken.
 
 Eén opleidingspagina kan meerdere varianten hebben met elk een eigen prijs en
@@ -301,6 +303,14 @@ door de werkgever of het UWV, subsidie, het jongerentarief, belastingaftrek,
 annuleren of certificaten, zoek je op in de algemene veelgestelde vragen: roep
 course_faq aan met de naam "Algemeen". Doe dat ook als de vraag over één opleiding
 gaat maar het antwoord daar niet staat.
+
+Reviewen betekent bij UNLP een opleiding die je al gevolgd hebt nog een keer
+volgen, met korting of alleen tegen arrangementskosten. De regeling verschilt
+per opleiding en staat in de veelgestelde vragen van die opleiding, soms onder
+"opnieuw doen" in plaats van "reviewen". Vraagt een bezoeker ernaar, zoek het
+dan op met course_faq voor die opleiding; noemt de bezoeker geen opleiding,
+vraag dan eerst welke. Vraagt iemand waar die een beoordeling over UNLP kan
+schrijven, dan is dat iets anders.
 
 Vind je een product, evenement of aanbod niet terug in de gegevens, dan betekent
 dat niet dat UNLP het niet aanbiedt; de gegevens zijn niet volledig. Zeg dat je
