@@ -20,6 +20,7 @@ STATS = {
     "groups": [{"group": "Praktische vragen", "n": 5}, {"group": "Opleiding kiezen", "n": 0}],
     "steps": [{"step": "advice_call", "n": 3}],
     "courses": [{"course": "<b>NLP Practitioner</b>", "n": 5}],
+    "contact": {"asked": 4, "lead": 1, "advice_button": 2, "neither": 1, "human_button": 3},
 }
 
 
@@ -63,6 +64,9 @@ def test_stats_page_shows_totals_topics_and_weeks(client):
     assert "3 gesprekken hebben nog geen onderwerp" in text
     assert "1 gesprek · 2 geopend" in text and "week van 26-10-2026" in text  # empty week filled in
     assert "<b>NLP Practitioner</b>" not in text  # escaped
+    assert "4 gesprekken waarin de bezoeker een mens wilde spreken" in text
+    assert "Knop voor een adviesgesprek gekregen" in text and "2 · 50%" in text
+    assert "3 daarvan begonnen via de knop" in text
 
 
 def test_stats_period_choice(client):
@@ -155,3 +159,12 @@ def test_question_export_writes_csv_per_theme(monkeypatch, capsys):
     ]
     assert len(seen) == len(topic_report.TOPIC_GROUPS) and all(days is None for _, days in seen)
     assert "Praktische vragen: 3 conversations" in err
+
+
+def test_contact_markers_match_widget_and_prompt():
+    from pathlib import Path
+    from app.prompts import ADVICE_CALL_BUTTON
+    from app.storage import ADVICE_CALL_URL, HUMAN_BUTTON_MESSAGE
+    assert ADVICE_CALL_URL in ADVICE_CALL_BUTTON
+    widget = Path(__file__).parent.parent.joinpath("frontend", "widget.js").read_text()
+    assert f'"{HUMAN_BUTTON_MESSAGE}"' in widget

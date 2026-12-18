@@ -178,6 +178,25 @@ def weekly_rows(weekly: list[dict]) -> str:
     )
 
 
+def contact_section(contact: dict) -> str:
+    """How visitors who asked for a person were helped (topic "contact")."""
+    asked = contact["asked"]
+    title = "Contact met een mens"
+    if not asked:
+        return f'<h2>{title}</h2><p class="meta">Nog geen gegevens in deze periode.</p>'
+    rows = [
+        ("Gegevens doorgegeven aan een adviseur", contact["lead"]),
+        ("Knop voor een adviesgesprek gekregen", contact["advice_button"]),
+        ("Geen van beide (alleen e-mail of WhatsApp, of afgehaakt)", contact["neither"]),
+    ]
+    return (
+        f'<h2>{title}</h2><p class="meta">{asked} {"gesprek" if asked == 1 else "gesprekken"} waarin de '
+        f'bezoeker een mens wilde spreken of contact zocht, en hoe dat afliep. '
+        f'{contact["human_button"]} daarvan begonnen via de knop "Liever met een mens spreken?".</p>'
+        f'<div class="card bars">{bar_rows(rows, asked)}</div>'
+    )
+
+
 @router.get("", response_class=HTMLResponse, dependencies=[Depends(require_viewer)])
 def overview(periode: str = DEFAULT_PERIOD):
     if periode not in PERIODS:
@@ -230,6 +249,7 @@ Gesprekken worden na {conversation_months()} maanden verwijderd, dus de cijfers 
          "telt één keer per thema, maar kan onder meerdere thema's vallen; het percentage is het deel "
          "van de gesprekken.", theme_rows(s["groups"], s["topics"], conversations))}
 {unlabelled}
+{contact_section(s["contact"])}
 {section("Aanbevolen vervolgstap", "Wat het Studiekompas als logische volgende stap zag.",
          bar_rows(steps, conversations))}
 {section("Meest aanbevolen opleidingen", "Top 10 van de opleidingen die het best pasten volgens het gesprek.",

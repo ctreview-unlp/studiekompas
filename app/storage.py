@@ -34,6 +34,13 @@ LIVE = "(%(live)s::timestamp AT TIME ZONE 'Europe/Amsterdam')"
 
 # A conversation in which the visitor asked at least one question. Opening the
 # chat and accepting the data-use notice already creates a row.
+# How /stats recognises the routes to a person: the advisor showed the button
+# to book an advisory call (ADVICE_CALL_BUTTON in app/prompts.py), or the
+# visitor used the widget's "Liever met een mens spreken?" button, which
+# sends this message (requestHuman in frontend/widget.js).
+ADVICE_CALL_URL = "unlp.nl/adviesgesprek-aanvragen"
+HUMAN_BUTTON_MESSAGE = "Ik wil graag met een mens spreken in plaats van de AI."
+
 HAS_QUESTIONS = "EXISTS (SELECT 1 FROM jsonb_array_elements(c.transcript) t WHERE t->>'role' = 'user')"
 
 
@@ -278,7 +285,8 @@ def usage_stats(database_url: str, days: int | None, topic_groups: dict[str, lis
     the group's topics it has.
     """
     since = f"greatest(now() - make_interval(days => %(days)s), {LIVE})" if days else LIVE
-    params = {"days": days, "live": live_since(), **{f"g{i}": keys for i, keys in enumerate(topic_groups.values())}}
+    params = {"days": days, "live": live_since(), "advice_link": f"%{ADVICE_CALL_URL}%",
+              "human_button": HUMAN_BUTTON_MESSAGE, **{f"g{i}": keys for i, keys in enumerate(topic_groups.values())}}
     with psycopg.connect(database_url) as conn:
         with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
             def rows(sql: str) -> list[dict]:
@@ -338,8 +346,28 @@ def usage_stats(database_url: str, days: int | None, topic_groups: dict[str, lis
                   AND coalesce(c.recommended_course, '') <> ''
                 GROUP BY 1 ORDER BY 2 DESC LIMIT 10;
             """)
+            contact = rows(f"""
+                WITH c AS (
+                    SELECT EXISTS (SELECT 1 FROM leads l WHERE l.conversation_id = c.id) AS lead,
+                           EXISTS (SELECT 1 FROM jsonb_array_elements(c.transcript) t
+                                   WHERE t->>'role' = 'assistant'
+                                     AND t->>'content' ILIKE %(advice_link)s) AS advice_button,
+                           EXISTS (SELECT 1 FROM jsonb_array_elements(c.transcript) t
+                                   WHERE t->>'role' = 'user'
+                                     AND t->>'content' = %(human_button)s) AS human_button
+                    FROM conversations c
+                    WHERE c.consent_given AND c.started_at >= {{since}} AND {HAS_QUESTIONS}
+                      AND 'contact' = ANY(c.topics)
+                )
+                SELECT count(*) AS asked,
+                       count(*) FILTER (WHERE lead) AS lead,
+                       count(*) FILTER (WHERE advice_button AND NOT lead) AS advice_button,
+                       count(*) FILTER (WHERE NOT lead AND NOT advice_button) AS neither,
+                       count(*) FILTER (WHERE human_button) AS human_button
+                FROM c;
+            """)[0]
     return {"totals": totals, "weekly": weekly, "topics": topics, "groups": groups,
-            "steps": steps, "courses": courses}
+            "steps": steps, "courses": courses, "contact": contact}
 
 
 # ---------------------------------------------------------------------
